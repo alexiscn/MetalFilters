@@ -39,20 +39,32 @@ class MainViewController: UIViewController {
     }
     
     fileprivate func requestPhoto() {
-        PHPhotoLibrary.requestAuthorization { (status) in
-            switch status {
-            case .authorized:
-                DispatchQueue.main.async {
+        PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                switch status {
+                case .authorized, .limited:
                     PHPhotoLibrary.shared().register(self)
                     self.loadPhotos()
+                case .denied, .restricted:
+                    self.presentPhotoAccessAlert()
+                case .notDetermined:
+                    break
+                @unknown default:
+                    break
                 }
-                break
-            case .notDetermined:
-                break
-            default:
-                break
             }
         }
+    }
+
+    private func presentPhotoAccessAlert() {
+        let alert = UIAlertController(
+            title: "Photo Access Needed",
+            message: "MetalFilters needs access to your photo library to pick a photo to edit. You can grant access in Settings.",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
     
     fileprivate func loadPhotos() {
@@ -82,7 +94,8 @@ class MainViewController: UIViewController {
     fileprivate func loadImageFor(_ asset: PHAsset) {
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
-        options.isSynchronous = true
+        options.isSynchronous = false
+        options.isNetworkAccessAllowed = true
         let targetSize = CGSize(width: asset.pixelWidth, height: asset.pixelHeight)
         PHImageManager.default().requestImage(for: asset, targetSize: targetSize, contentMode: .default, options: options) { (image, _) in
             DispatchQueue.main.async {
@@ -106,7 +119,10 @@ class MainViewController: UIViewController {
         guard let editorController = mainStoryBoard.instantiateViewController(withIdentifier: "PhotoEditorViewController") as? PhotoEditorViewController else {
             return
         }
-        editorController.croppedImage = scrollView.croppedImage
+        guard let croppedImage = scrollView.croppedImage else {
+            return
+        }
+        editorController.croppedImage = croppedImage
         
         navigationController?.pushViewController(editorController, animated: false)
     }
@@ -116,6 +132,8 @@ class MainViewController: UIViewController {
 extension MainViewController: PHPhotoLibraryChangeObserver {
     
     func photoLibraryDidChange(_ changeInstance: PHChange) {
-        self.loadPhotos()
+        DispatchQueue.main.async { [weak self] in
+            self?.loadPhotos()
+        }
     }
 }

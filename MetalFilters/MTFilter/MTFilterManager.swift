@@ -16,11 +16,11 @@ class MTFilterManager {
     
     var allFilters: [MTFilter.Type] = []
     
-    private var resourceBundle: Bundle
-    
+    private var resourceBundle: Bundle?
+
     private var context: MTIContext?
-    
-    var device = MTLCreateSystemDefaultDevice()!
+
+    var device: MTLDevice? = MTLCreateSystemDefaultDevice()
     
     init() {
         
@@ -66,24 +66,31 @@ class MTFilterManager {
         allFilters.append(MTAshbyVideoFilter.self)
         allFilters.append(MTCharmesVideoFilter.self)
         
-        context = try? MTIContext(device: MTLCreateSystemDefaultDevice()!)
-        
-        let url = Bundle.main.url(forResource: "FilterAssets", withExtension: "bundle")!
-        resourceBundle = Bundle(url: url)!
+        if let device = device {
+            context = try? MTIContext(device: device)
+        }
+
+        if let url = Bundle.main.url(forResource: "FilterAssets", withExtension: "bundle") {
+            resourceBundle = Bundle(url: url)
+        }
     }
-    
+
     func url(forResource name: String) -> URL? {
-        return resourceBundle.url(forResource: name, withExtension: nil)
+        return resourceBundle?.url(forResource: name, withExtension: nil)
     }
-    
+
     func generateThumbnailsForImage(_ image: UIImage, with type: MTFilter.Type) -> UIImage? {
-        let inputImage = MTIImage(cgImage: image.cgImage!, options: [.SRGB: false], isOpaque: true)
+        guard let cgImage = image.cgImage, let context = context else {
+            return nil
+        }
+        let inputImage = MTIImage(cgImage: cgImage, options: [.SRGB: false], isOpaque: true)
         let filter = type.init()
         filter.inputImage = inputImage
-        if let cgImage = try? context?.makeCGImage(from: filter.outputImage!) {
-            return UIImage(cgImage: cgImage)
+        guard let outputImage = filter.outputImage,
+              let thumbnailCGImage = try? context.makeCGImage(from: outputImage) else {
+            return nil
         }
-        return nil
+        return UIImage(cgImage: thumbnailCGImage)
     }
     
     func generate(image: MTIImage) -> UIImage? {
