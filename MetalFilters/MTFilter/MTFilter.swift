@@ -52,11 +52,16 @@ class MTFilter: NSObject, MTIUnaryFilter {
         
         var images: [MTIImage] = []
         for key in samplers.keys.sorted() {
-            let imageName = samplers[key]!
-            if imageName.count > 0 {
-                let image = samplerImage(named: imageName)!
-                images.append(image)
+            guard let imageName = samplers[key], !imageName.isEmpty else {
+                continue
             }
+            guard let image = samplerImage(named: imageName) else {
+                // A missing sampler asset would shift shader texture
+                // indices; degrade to the unfiltered input instead of
+                // crashing or rendering with the wrong textures.
+                return input
+            }
+            images.append(image)
         }
         images = modifySamplersIfNeeded(images)
         images.insert(input, at: 0)
@@ -82,7 +87,10 @@ class MTFilter: NSObject, MTIUnaryFilter {
     func samplerImage(named name: String) -> MTIImage? {
         if let imageUrl = MTFilterManager.shared.url(forResource: name) {
             if name.hasSuffix(".pvr") {
-                let loader = MTKTextureLoader(device: MTFilterManager.shared.device)
+                guard let device = MTFilterManager.shared.device else {
+                    return nil
+                }
+                let loader = MTKTextureLoader(device: device)
                 do {
                     let texture = try loader.newTexture(URL: imageUrl, options: [
                         MTKTextureLoader.Option.SRGB: false
@@ -91,9 +99,8 @@ class MTFilter: NSObject, MTIUnaryFilter {
                 } catch {
                     print(error)
                 }
-            } else {
-                let ciImage = CIImage(contentsOf: imageUrl)
-                return MTIImage(ciImage: ciImage!, isOpaque: true)
+            } else if let ciImage = CIImage(contentsOf: imageUrl) {
+                return MTIImage(ciImage: ciImage, isOpaque: true)
             }
         }
         return nil

@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a new filter, tool, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: >-
+        Describe the filter/tool behavior. Reference images or shader
+        references are welcome, but please only link assets you have the
+        rights to share.
+    validations:
+      required: true

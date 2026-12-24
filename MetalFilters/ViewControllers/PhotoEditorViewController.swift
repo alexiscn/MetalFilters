@@ -22,7 +22,7 @@ class PhotoEditorViewController: UIViewController {
     fileprivate var filterControlView: FilterControlView?
     fileprivate var imageView: MTIImageView!
     
-    public var croppedImage: UIImage!
+    public var croppedImage: UIImage?
     
     fileprivate var originInputImage: MTIImage?
     fileprivate var adjustFilter = MTBasicAdjustFilter()
@@ -54,7 +54,11 @@ class PhotoEditorViewController: UIViewController {
         setupToolDataSource()
         setupToolCollectionView()
     
-        let ciImage = CIImage(cgImage: croppedImage.cgImage!)
+        guard let croppedImage = croppedImage, let cgImage = croppedImage.cgImage else {
+            setupNavigationButton()
+            return
+        }
+        let ciImage = CIImage(cgImage: cgImage)
         let originImage = MTIImage(ciImage: ciImage, isOpaque: true)
         originInputImage = originImage
         imageView.image = originImage
@@ -76,11 +80,16 @@ class PhotoEditorViewController: UIViewController {
             let gesture = UILongPressGestureRecognizer(target: self, action: #selector(showUnEditPhotoGesture(_:)))
             gesture.minimumPressDuration = 0.02
             imageView.addGestureRecognizer(gesture)
+            showUnEditedGesture = gesture
         }
     }
-    
+
     override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillAppear(animated)
+        super.viewWillDisappear(animated)
+        if let gesture = showUnEditedGesture {
+            imageView.removeGestureRecognizer(gesture)
+            showUnEditedGesture = nil
+        }
     }
     
     private func setupNavigationButton() {
@@ -113,11 +122,12 @@ class PhotoEditorViewController: UIViewController {
     }
     
     fileprivate func getFilterAtIndex(_ index: Int) -> MTFilter {
-        if let filter = cachedFilters[index] {
+        let safeIndex = min(max(index, 0), max(allFilters.count - 1, 0))
+        if let filter = cachedFilters[safeIndex] {
             return filter
         }
-        let filter = allFilters[index].init()
-        cachedFilters[index] = filter
+        let filter = allFilters[safeIndex].init()
+        cachedFilters[safeIndex] = filter
         return filter
     }
     
@@ -143,18 +153,36 @@ class PhotoEditorViewController: UIViewController {
     @objc func saveBarButtonTapped(_ sender: Any) {
         guard let image = self.imageView.image,
             let uiImage = MTFilterManager.shared.generate(image: image) else {
+            presentSaveResultAlert(message: "Could not render the edited photo.")
             return
         }
-        PHPhotoLibrary.shared().performChanges({
-            let _ = PHAssetCreationRequest.creationRequestForAsset(from: uiImage)
-        }) { (success, error) in
-            DispatchQueue.main.async {
-                let alert = UIAlertController(title: nil, message: "Photo Saved!", preferredStyle: .alert)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: {
-                    self.dismiss(animated: true, completion: nil)
-                })
-                self.present(alert, animated: true, completion: nil)
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async {
+                    self?.presentSaveResultAlert(message: "Photo library access is needed to save. You can grant it in Settings.")
+                }
+                return
             }
+            PHPhotoLibrary.shared().performChanges({
+                let _ = PHAssetCreationRequest.creationRequestForAsset(from: uiImage)
+            }) { (success, error) in
+                DispatchQueue.main.async {
+                    if success {
+                        self?.presentSaveResultAlert(message: "Photo Saved!")
+                    } else {
+                        let reason = error?.localizedDescription ?? "unknown error"
+                        self?.presentSaveResultAlert(message: "Could not save photo: \(reason)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func presentSaveResultAlert(message: String) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        present(alert, animated: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            self?.dismiss(animated: true, completion: nil)
         }
     }
     
@@ -218,20 +246,19 @@ class PhotoEditorViewController: UIViewController {
     }
     
     fileprivate func generateFilterThumbnails() {
-        DispatchQueue.global().async {
-            
+        guard let croppedImage = croppedImage else { return }
+        let filters = allFilters
+        DispatchQueue.global().async { [weak self] in
             let size = CGSize(width: 200, height: 200)
-            UIGraphicsBeginImageContextWithOptions(size, false, 0)
-            self.croppedImage.draw(in: CGRect(origin: .zero, size: size))
-            let scaledImage = UIGraphicsGetImageFromCurrentImageContext()
-            UIGraphicsEndImageContext()
-            if let image = scaledImage {
-                for filter in self.allFilters {
-                    let image = MTFilterManager.shared.generateThumbnailsForImage(image, with: filter)
-                    self.thumbnails[filter.name] = image
-                    DispatchQueue.main.async {
-                        self.filterCollectionView.reloadData()
-                    }
+            let scaledImage = UIGraphicsImageRenderer(size: size).image { _ in
+                croppedImage.draw(in: CGRect(origin: .zero, size: size))
+            }
+            for filter in filters {
+                let thumbnail = MTFilterManager.shared.generateThumbnailsForImage(scaledImage, with: filter)
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.thumbnails[filter.name] = thumbnail
+                    self.filterCollectionView.reloadData()
                 }
             }
         }

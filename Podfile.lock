@@ -1,18 +1,24 @@
 PODS:
-  - MetalPetal (1.10.1):
-    - MetalPetal/Core (= 1.10.1)
-  - MetalPetal/Core (1.10.1)
+  - MetalPetal (1.25.2):
+    - MetalPetal/Core (= 1.25.2)
+  - MetalPetal/AppleSilicon (1.25.2):
+    - MetalPetal/Core
+  - MetalPetal/Core (1.25.2)
+  - MetalPetal/Swift (1.25.2):
+    - MetalPetal/Core
 
 DEPENDENCIES:
-  - MetalPetal
+  - MetalPetal (= 1.25.2)
+  - MetalPetal/AppleSilicon (= 1.25.2)
+  - MetalPetal/Swift (= 1.25.2)
 
 SPEC REPOS:
   trunk:
     - MetalPetal
 
 SPEC CHECKSUMS:
-  MetalPetal: 4ac3dbb56b39ec1d2c6fe052a4bc07e4cff7c1ff
+  MetalPetal: 001513fa0b0f6d4f147aa2651d40c594f2eacb01
 
-PODFILE CHECKSUM: c21a5d46d824be685f2949ca4ef75c333ad152cf
+PODFILE CHECKSUM: 7b2c9a3eacb23b9a043237b5da415d72e2c4ba46
 
-COCOAPODS: 1.9.1
+COCOAPODS: 1.17.0

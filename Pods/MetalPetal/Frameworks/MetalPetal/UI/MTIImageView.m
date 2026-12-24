@@ -18,9 +18,12 @@
 
 @property (nonatomic) CGFloat screenScale;
 
+@property (nonatomic, strong) NSError *contextCreationError;
+
 @end
 
 @implementation MTIImageView
+@synthesize context = _context;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (self = [super initWithFrame:frame]) {
@@ -37,18 +40,12 @@
 }
 
 - (void)setupImageView {
-    if (@available(iOS 11.0, *)) {
-        self.accessibilityIgnoresInvertColors = YES;
-    }
+    self.accessibilityIgnoresInvertColors = YES;
     
     _resizingMode = MTIDrawableRenderingResizingModeAspect;
+    _automaticallyCreatesContext = YES;
     
-    NSError *error;
-    _context = [[MTIContext alloc] initWithDevice:MTLCreateSystemDefaultDevice() error:&error];
-    if (error) {
-        NSLog(@"%@: Failed to create MTIContext - %@",self,error);
-    }
-    MTKView *renderView = [[MTKView alloc] initWithFrame:self.bounds device:_context.device];
+    MTKView *renderView = [[MTKView alloc] initWithFrame:self.bounds device:nil];
     renderView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     renderView.delegate = self;
     renderView.paused = YES;
@@ -85,6 +82,22 @@
 - (void)setContext:(MTIContext *)context {
     _context = context;
     _renderView.device = context.device;
+}
+
+- (MTIContext *)context {
+    [self setupContextIfNeeded];
+    return _context;
+}
+
+- (void)setupContextIfNeeded {
+    if (!_context && !_contextCreationError && _automaticallyCreatesContext) {
+        NSError *error;
+        _context = [[MTIContext alloc] initWithDevice:MTLCreateSystemDefaultDevice() error:&error];
+        if (error) {
+            _contextCreationError = error;
+        }
+        _renderView.device = _context.device;
+    }
 }
 
 - (void)setContentMode:(UIViewContentMode)contentMode {
@@ -195,8 +208,9 @@
 - (void)drawInMTKView:(MTKView *)view {
     @autoreleasepool {
         if (!self.isHidden && self.alpha > 0) {
+            [self setupContextIfNeeded];
+            
             MTIContext *context = _context;
-            NSAssert(context != nil, @"Context is nil.");
             if (!context) {
                 return;
             }

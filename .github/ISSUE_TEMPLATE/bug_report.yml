@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a crash, build failure, or incorrect filter result
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app
+        2. Select a photo
+        3. Apply the ... filter
+    validations:
+      required: true
+  - type: input
+    id: ios
+    attributes:
+      label: iOS version and device
+      placeholder: "iOS 17.4, iPhone 15 Pro"
+    validations:
+      required: true
+  - type: input
+    id: xcode
+    attributes:
+      label: Xcode version (for build problems)
+      placeholder: "Xcode 15.3"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: >-
+        For filter/color problems, please attach the original photo and
+        the filtered result.
